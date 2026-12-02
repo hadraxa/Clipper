@@ -12,7 +12,7 @@ export default function ProjectCard({ p, onDelete }: { p: Project; onDelete: (id
             <img src={fileUrl(p.thumb)} alt="" className="h-full w-full object-cover" />}
         </div>
         <div className="p-4">
-          <p className="truncate font-medium">{p.name}</p>
+          <p className="truncate font-medium" dir="auto">{p.name}</p>
           <p className="mt-1 text-xs text-neutral-400">
             {ready ? `${p.clip_count} clips` : "Video adhoori hai"}
             {p.info?.duration ? ` · ${Math.round(p.info.duration / 60)} min` : ""}

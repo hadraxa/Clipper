@@ -1,0 +1,9 @@
+{
+  "fonts": {"latin": "Arial", "arabic": "Noto Nastaliq Urdu", "devanagari": "Noto Sans Devanagari"},
+  "styles": {
+    "classic": {"label": "Classic", "size": 0.07, "primary": "#FFFFFF", "highlight": "#FFD400", "outline_color": "#000000", "outline": 4, "shadow": 0, "bold": true, "uppercase": false, "box": false, "pop": 125},
+    "bold":    {"label": "Bold Pop", "size": 0.085, "primary": "#FFFFFF", "highlight": "#22E06B", "outline_color": "#000000", "outline": 7, "shadow": 2, "bold": true, "uppercase": true, "box": false, "pop": 135},
+    "neon":    {"label": "Neon", "size": 0.075, "primary": "#E8F7FF", "highlight": "#00E5FF", "outline_color": "#2B0A5C", "outline": 5, "shadow": 3, "bold": true, "uppercase": false, "box": false, "pop": 125},
+    "box":     {"label": "Box", "size": 0.065, "primary": "#FFFFFF", "highlight": "#FFD400", "outline_color": "#000000", "outline": 10, "shadow": 0, "bold": true, "uppercase": false, "box": true, "pop": 115}
+  }
+}

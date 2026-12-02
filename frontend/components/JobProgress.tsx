@@ -20,13 +20,15 @@ export default function JobProgress({
         setJob(j);
         if (j.status === "done") return cbs.current.onDone(j.result);
         if (j.status === "error") {
+          // Keep the backend's message on screen. The caller clears the job id
+          // (and the busy state) when the user dismisses it.
           setErr(j.error || "Error");
-          return cbs.current.onError?.(j.error || "Error");
+          return;
         }
       } catch (e: any) {
         if (stop) return;
         setErr(e.message);
-        return cbs.current.onError?.(e.message);
+        return;
       }
       timer = setTimeout(tick, 2000);
     };
@@ -34,7 +36,17 @@ export default function JobProgress({
     return () => { stop = true; clearTimeout(timer); };
   }, [jobId]);
 
-  if (err) return <p className="mt-3 rounded-md border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-300">{err}</p>;
+  if (err) {
+    return (
+      <div className="mt-3 rounded-md border border-red-500/40 bg-red-500/10 p-3 text-sm text-red-300" role="alert">
+        <p className="whitespace-pre-wrap">{err}</p>
+        <button className="mt-3 rounded-md border border-red-500/40 px-3 py-1.5 text-xs text-red-200 hover:bg-red-500/10"
+          onClick={() => cbs.current.onError?.(err)}>
+          Theek hai
+        </button>
+      </div>
+    );
+  }
   const pct = job?.percent ?? 0;
   return (
     <div className="mt-3">
