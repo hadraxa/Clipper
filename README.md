@@ -1,77 +1,149 @@
 # Clipper
 
-Clipper turns long videos into short, captioned clips. It has two parts:
+Clipper is a personal, free, offline video clipping tool. It turns long videos
+into short, captioned clips with AI-found highlights, speaker tracking and
+exports.
+
+The repository has two apps:
 
 - `frontend/` — Next.js 14 (App Router) + React 18 + TypeScript + Tailwind CSS UI.
-- `backend/` — Python FastAPI service. The UI expects the ClipTool backend
-  (`http://localhost:8000`) with the `/api/projects`, `/api/jobs`,
-  `/api/styles`, and `/api/music` endpoints.
+- `backend/` — Python FastAPI service that does all the real work: download
+  (yt-dlp), transcription (faster-whisper), AI clip finding (Ollama), ffmpeg
+  processing, speaker tracking, captions and exports.
 
-## Frontend quick start
+The frontend only talks to the backend at `http://localhost:8000`.
 
-The frontend is a Windows-friendly package with `setup.bat` / `run.bat`, but it
-works anywhere Node.js is available:
+## Quick start (Windows)
 
-```bash
-cd frontend
-npm install
-npm run dev      # or: npm run build && npm start
-```
+1. `backend/setup.bat` once — checks/installs Python, ffmpeg and Ollama, installs
+   packages, pulls the AI and Whisper models.
+2. `frontend/setup.bat` once — checks/installs Node.js, installs packages, builds.
+3. Start `backend/run.bat`, then `frontend/run.bat`.
+   - UI: http://localhost:3000
+   - API health: http://localhost:8000/api/health
 
-Open http://localhost:3000. On Windows, double-click `setup.bat` once, then
-`run.bat`.
-
-### Backend URL
-
-Copy `.env.example` to `.env.local` and set `NEXT_PUBLIC_API_URL` if the backend
-is not on `http://localhost:8000`. The value is inlined at build time, so rebuild
-after changing it. If the backend runs on another host, add the UI origin to the
-backend's CORS settings.
-
-### Frontend structure
-
-```
-frontend/
-├── app/
-│   ├── page.tsx              # Home: create project, list projects
-│   ├── project/[id]/page.tsx # 5-step workflow: Input → Transcribe → Find Clips → Edit → Export
-│   ├── layout.tsx
-│   └── globals.css
-├── components/
-│   ├── Stepper.tsx           # Workflow step navigation
-│   ├── ProjectCard.tsx       # Project tile with thumbnail/delete
-│   ├── ClipCard.tsx          # Clip selection card
-│   ├── VideoPlayer.tsx       # Preview player bounded to a time range
-│   ├── TimeRangeSlider.tsx   # Start/end trimming
-│   ├── CaptionStylePicker.tsx
-│   └── JobProgress.tsx       # Polls /api/jobs/{id} until done
-├── lib/
-│   ├── api.ts                # Typed backend client + shared types
-│   └── ui.ts                 # Shared Tailwind class strings
-├── setup.bat / run.bat       # Windows one-click setup/start
-└── .env.example
-```
-
-## Backend (local scaffold)
-
-`backend/` currently contains a minimal FastAPI app used during development of
-this monorepo. The ClipTool UI requires the full ClipTool backend with the
-project/transcription/clip endpoints listed in `frontend/lib/api.ts`.
+## Quick start (macOS / Linux / dev)
 
 ```bash
+npm run setup          # root + frontend deps, backend venv + requirements
+npm run dev            # backend on :8000 and frontend on :3000 together
+```
+
+Or run each app separately:
+
+```bash
+# Backend
 cd backend
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
-.venv/bin/python -m uvicorn app.main:app --reload --port 8000
+.venv/bin/python -m uvicorn main:app --reload --host 0.0.0.0 --port 8000
+
+# Frontend
+cd frontend
+npm install
+npm run dev            # or: npm run build && npm start
 ```
 
-## Root scripts
+> The backend has heavy native dependencies (`opencv-python`, `mediapipe`,
+> `faster-whisper`). For a light API-only dev environment you can install just
+> `fastapi uvicorn python-multipart` — those heavy imports are lazy and only run
+> when a job uses them.
 
-| Command | What it does |
-| --- | --- |
-| `npm run setup` | Install root + frontend deps, create backend venv |
-| `npm run dev` | Run backend and frontend together |
-| `npm run dev:frontend` | Next.js dev server on port 3000 |
-| `npm run dev:backend` | FastAPI on port 8000 |
-| `npm run build` | Production build of the frontend |
-| `npm test` | Backend pytest suite |
+## Configuration
+
+Frontend (`frontend/.env.local`, see `.env.example`):
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `NEXT_PUBLIC_API_URL` | `http://localhost:8000` | Backend base URL. Inlined at build time; rebuild after changing. |
+
+Backend (environment variables):
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `CLIPPER_DATA_DIR` | `backend/data` | Where projects, clips, exports, models, music and fonts live |
+| `WHISPER_MODEL` | `small` | faster-whisper model (`base` is faster, `small` better) |
+| `OLLAMA_MODEL` | `llama3.2:3b` | Ollama model used to find clips |
+| `OLLAMA_URL` | `http://localhost:11434` | Ollama API URL |
+| `FFMPEG` / `FFPROBE` | `ffmpeg` / `ffprobe` | Paths to the ffmpeg binaries |
+| `CLIPPER_CORS` | `http://localhost:3000,http://127.0.0.1:3000` | Comma-separated allowed origins |
+
+Runtime data is stored in `backend/data/` and is git-ignored except for the
+empty folder `.gitkeep` files. Add background music (`.mp3`) to `data/music/`
+and Urdu/Hindi fonts (`.ttf`) to `data/fonts/`.
+
+## Architecture
+
+```
+frontend/                       # UI only, never processes video/AI in the browser
+├── app/
+│   ├── page.tsx                # Home: new project + project cards
+│   └── project/[id]/page.tsx   # 5 steps: Input → Transcribe → Find Clips → Edit → Export
+├── components/                 # Stepper, ProjectCard, ClipCard, VideoPlayer,
+│                               # TimeRangeSlider, CaptionStylePicker, JobProgress
+└── lib/
+    ├── api.ts                  # All backend calls + shared TS types
+    └── ui.ts                   # Shared Tailwind classes + fmtTime
+
+backend/
+├── main.py                     # FastAPI app and all /api routes
+├── config.py                   # Paths and environment settings
+├── store.py                    # project.json / clips.json / meta.json helpers
+├── jobs.py                     # Single-worker background job queue
+├── process.py                  # Full clip chain (cut → clean → format → captions → extras)
+├── llm.py                      # Ollama JSON generation
+├── utils.py                    # ffmpeg/ffprobe helpers, AppError, JSON IO
+├── caption_styles.json         # Caption style definitions served by /api/styles
+├── blocks/
+│   ├── block01_input.py        # Download/upload video, probe, thumbnail
+│   ├── block02_transcribe.py   # faster-whisper transcript + cache
+│   ├── block03_analyse.py      # Chunk transcript for the LLM
+│   ├── block04_05_find.py      # Auto/Custom clip finding
+│   ├── block06_select.py       # Clip selection/time updates + invalidation
+│   ├── block07_preview.py      # Low-quality preview
+│   ├── block08_cut.py          # Cut raw clip
+│   ├── block09_clean.py        # Silence/filler removal, loudness
+│   ├── block10_format.py       # Crop/blur to aspect ratio
+│   ├── block11_speaker.py      # Face-tracking crop (mediapipe/opencv)
+│   ├── block12_captions.py     # Word captions and styles
+│   ├── block13_extras.py       # Hook, progress bar, music
+│   ├── block14_meta.py         # Title + hashtags
+│   └── block15_export.py       # Copy final clips to data/exports
+├── tests/
+│   └── test_smoke.py           # Light API smoke tests (no heavy deps)
+└── data/                       # Runtime data (git-ignored)
+```
+
+## API
+
+Long-running actions return `{ job_id }`; poll `GET /api/jobs/{id}` for
+progress. Failures return HTTP 400/404 with `{ detail }` in Roman Urdu.
+
+| Method | Path | Description |
+| --- | --- | --- |
+| GET | `/api/health` | `{ status, data_dir }` |
+| GET/POST | `/api/projects` | List projects / create (multipart `link`, `name`, `file`) |
+| GET/DELETE | `/api/projects/{id}` | Project detail / delete |
+| POST | `/api/projects/{id}/transcribe` | Start transcription (`language`, `force`) |
+| POST | `/api/projects/{id}/find-clips` | Find clips (`mode`, `instruction`, `length`) |
+| PATCH | `/api/projects/{id}/clips/{n}` | Update `start`, `end`, `selected`, `title` |
+| POST | `/api/projects/{id}/clips/{n}/preview` | Low-quality preview job |
+| POST | `/api/projects/{id}/clips/{n}/process` | Full clip pipeline job |
+| GET/PUT | `/api/projects/{id}/clips/{n}/captions` | Read/save caption words |
+| POST | `/api/projects/{id}/export` | Export processed clips |
+| GET | `/api/jobs/{id}` | Job status/progress/result |
+| GET | `/api/styles` | Caption styles |
+| GET | `/api/music` | Available music files |
+
+Static files are served from `backend/data` under `/files`.
+
+## Tests and checks
+
+```bash
+npm test           # backend smoke tests (pytest)
+npm run lint       # frontend lint + backend compile check
+npm run build      # production build of the frontend
+```
+
+The backend smoke tests avoid the heavy pipeline dependencies so they run on
+any machine with `fastapi`, `uvicorn` and `httpx` installed.

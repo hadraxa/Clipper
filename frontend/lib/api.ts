@@ -20,7 +20,7 @@ export interface Project {
   info: { title?: string; duration?: number; width?: number; height?: number };
   clip_count: number; thumb: string | null;
   has_video?: boolean; video_url?: string; has_transcript?: boolean; language?: string | null;
-  clips_status?: string; clips_mode?: string; clips?: Clip[];
+  clips_status?: "none" | "ok" | "not_found"; clips_mode?: "auto" | "custom"; clips?: Clip[];
 }
 export interface Job {
   id: string; status: "queued" | "running" | "done" | "error"; percent: number; message: string;
